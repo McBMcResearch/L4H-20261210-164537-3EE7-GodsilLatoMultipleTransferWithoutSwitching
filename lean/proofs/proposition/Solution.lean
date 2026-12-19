@@ -40,21 +40,39 @@ lemma gl_entry_bound {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ
             dsimp [M]
             linarith
 
+lemma gl_exp_entry_summable {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ) (i j : n) :
+    Summable (fun k : ℕ => ‖((k.factorial : ℝ)⁻¹) * (A ^ k) i j‖) := by
+  rcases gl_entry_bound A with ⟨M, hM0, hbound⟩
+  refine Summable.of_nonneg_of_le (fun _ => norm_nonneg _) ?_ (Real.summable_pow_div_factorial M)
+  intro k
+  simp only [Real.norm_eq_abs, abs_mul, abs_inv, Nat.abs_cast, div_eq_inv_mul]
+  exact mul_le_mul_of_nonneg_left (hbound k i j) (inv_nonneg.mpr (Nat.cast_nonneg _))
+
 lemma gl_exp_summable {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ) :
     Summable (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • A ^ k) := by
-  rcases gl_entry_bound A with ⟨M, hM0, hbound⟩
   refine (Pi.summable (f := fun k : ℕ => ((k.factorial : ℝ)⁻¹) • A ^ k)).mpr fun i => ?_
   refine (Pi.summable (f := fun k : ℕ => (((k.factorial : ℝ)⁻¹) • A ^ k) i)).mpr fun j => ?_
-  refine Summable.of_norm_bounded (g := fun k : ℕ => M ^ k / (k.factorial : ℝ))
-    (Real.summable_pow_div_factorial M) ?_
-  intro k
-  simp only [Matrix.smul_apply, smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_inv,
-    Nat.abs_cast, div_eq_inv_mul]
-  exact mul_le_mul_of_nonneg_left (hbound k i j) (inv_nonneg.mpr (Nat.cast_nonneg _))
+  exact (gl_exp_entry_summable A i j).of_norm
 
 lemma gl_exp_eq_tsum {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ) :
     NormedSpace.exp A = ∑' k : ℕ, ((k.factorial : ℝ)⁻¹) • A ^ k := by
   rw [NormedSpace.exp_eq_tsum ℝ]
+
+lemma gl_exp_entry_eq_tsum {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ) (i j : n) :
+    NormedSpace.exp A i j = ∑' k : ℕ, ((k.factorial : ℝ)⁻¹) * (A ^ k) i j := by
+  rw [gl_exp_eq_tsum]
+  have h1 := (gl_exp_summable A).hasSum
+  have h2 := (Pi.hasSum.mp h1) i
+  have h3 := (Pi.hasSum.mp h2) j
+  exact h3.tsum_eq.symm
+
+lemma gl_exp_transpose {n : Type*} [Fintype n] [DecidableEq n] (A : Matrix n n ℝ) :
+    (NormedSpace.exp A).transpose = NormedSpace.exp A.transpose := by
+  ext i j
+  rw [Matrix.transpose_apply, gl_exp_entry_eq_tsum, gl_exp_entry_eq_tsum]
+  congr 1
+  funext k
+  rw [← Matrix.transpose_pow, Matrix.transpose_apply]
 
 lemma gl_exp_intertwine {α β : Type*} [Fintype α] [DecidableEq α] [Fintype β] [DecidableEq β]
     (A : Matrix α α ℝ) (B : Matrix β β ℝ) (Q : Matrix α β ℝ) (h : A * Q = Q * B) :
@@ -65,73 +83,86 @@ lemma gl_exp_intertwine {α β : Type*} [Fintype α] [DecidableEq α] [Fintype �
     | zero => simp
     | succ k ih =>
       rw [pow_succ', pow_succ', Matrix.mul_assoc, ih, ← Matrix.mul_assoc, h, Matrix.mul_assoc]
-  rw [gl_exp_eq_tsum, gl_exp_eq_tsum]
-  have hA := (gl_exp_summable A).hasSum
-  have hB := (gl_exp_summable B).hasSum
-  let fR : Matrix α α ℝ →+ Matrix α β ℝ :=
-    { toFun := fun X => X * Q
-      map_zero' := Matrix.zero_mul Q
-      map_add' := fun X Y => Matrix.add_mul X Y Q }
-  let fL : Matrix β β ℝ →+ Matrix α β ℝ :=
-    { toFun := fun X => Q * X
-      map_zero' := Matrix.mul_zero Q
-      map_add' := fun X Y => Matrix.mul_add Q X Y }
-  have hfR : Continuous fR :=
-    continuous_pi fun i => continuous_pi fun j => by
-      change Continuous (fun X : Matrix α α ℝ => ∑ k : α, X i k * Q k j)
-      fun_prop
-  have hfL : Continuous fL :=
-    continuous_pi fun i => continuous_pi fun j => by
-      change Continuous (fun X : Matrix β β ℝ => ∑ k : β, Q i k * X k j)
-      fun_prop
-  have h1 : HasSum (fun k : ℕ => fR (((k.factorial : ℝ)⁻¹) • A ^ k))
-      (fR (∑' k : ℕ, ((k.factorial : ℝ)⁻¹) • A ^ k)) := hA.map fR hfR
-  have h2 : HasSum (fun k : ℕ => fL (((k.factorial : ℝ)⁻¹) • B ^ k))
-      (fL (∑' k : ℕ, ((k.factorial : ℝ)⁻¹) • B ^ k)) := hB.map fL hfL
-  have heq : (fun k : ℕ => fR (((k.factorial : ℝ)⁻¹) • A ^ k)) =
-      (fun k : ℕ => fL (((k.factorial : ℝ)⁻¹) • B ^ k)) := by
-    funext k
-    change (((k.factorial : ℝ)⁻¹) • A ^ k) * Q = Q * (((k.factorial : ℝ)⁻¹) • B ^ k)
-    rw [Matrix.smul_mul, Matrix.mul_smul, hpow k]
-  rw [heq] at h1
-  exact h1.unique h2
+  ext i j
+  simp only [Matrix.mul_apply, gl_exp_entry_eq_tsum]
+  have hL : ∀ x : α, (∑' k : ℕ, (k.factorial : ℝ)⁻¹ * (A ^ k) i x) * Q x j =
+      ∑' k : ℕ, (k.factorial : ℝ)⁻¹ * ((A ^ k) i x * Q x j) := by
+    intro x
+    rw [← tsum_mul_right]
+    congr 1; funext k; ring
+  have hR : ∀ y : β, Q i y * (∑' k : ℕ, (k.factorial : ℝ)⁻¹ * (B ^ k) y j) =
+      ∑' k : ℕ, (k.factorial : ℝ)⁻¹ * (Q i y * (B ^ k) y j) := by
+    intro y
+    rw [← tsum_mul_left]
+    congr 1; funext k; ring
+  simp_rw [hL, hR]
+  have hsL : ∀ x : α, Summable (fun k : ℕ => (k.factorial : ℝ)⁻¹ * ((A ^ k) i x * Q x j)) := by
+    intro x
+    have h1 := ((gl_exp_entry_summable A i x).of_norm).mul_right (Q x j)
+    refine h1.congr fun k => by ring
+  have hsR : ∀ y : β, Summable (fun k : ℕ => (k.factorial : ℝ)⁻¹ * (Q i y * (B ^ k) y j)) := by
+    intro y
+    have h1 := ((gl_exp_entry_summable B y j).of_norm).mul_left (Q i y)
+    refine h1.congr fun k => by ring
+  rw [← Summable.tsum_finsetSum (fun x _ => hsL x), ← Summable.tsum_finsetSum (fun y _ => hsR y)]
+  congr 1; funext k
+  rw [← Finset.mul_sum, ← Finset.mul_sum]
+  congr 1
+  exact congr_fun (congr_fun (hpow k) i) j
 
 lemma gl_exp_add_comm {n : Type*} [Fintype n] [DecidableEq n]
     (A B : Matrix n n ℝ) (h : A * B = B * A) :
     NormedSpace.exp (A + B) = NormedSpace.exp A * NormedSpace.exp B := by
-  let : NormedRing (Matrix n n ℝ) := Matrix.linftyOpNormedRing
-  let : NormedAlgebra ℚ (Matrix n n ℝ) := Matrix.linftyOpNormedAlgebra
-  let : NormedAlgebra ℝ (Matrix n n ℝ) := Matrix.linftyOpNormedAlgebra
-  have : CompleteSpace (Matrix n n ℝ) := FiniteDimensional.complete ℝ (Matrix n n ℝ)
-  have hnorm := NormedSpace.exp_add_of_commute (𝔸 := Matrix n n ℝ) h
-  have hid_cont : @Continuous (Matrix n n ℝ) (Matrix n n ℝ)
-      PseudoMetricSpace.toUniformSpace.toTopologicalSpace instTopologicalSpaceMatrix id :=
-    continuous_pi fun i => continuous_pi fun j =>
-      LinearMap.continuous_of_finiteDimensional
-        (LinearMap.proj (R := ℝ) (φ := fun _ : n => ℝ) j ∘ₗ
-          LinearMap.proj (R := ℝ) (φ := fun _ : n => n → ℝ) i)
-  have hexp_eq : ∀ X : Matrix n n ℝ,
-      @NormedSpace.exp (Matrix n n ℝ) _ PseudoMetricSpace.toUniformSpace.toTopologicalSpace _ X =
-      @NormedSpace.exp (Matrix n n ℝ) _ instTopologicalSpaceMatrix _ X := by
-    intro X
-    have hsum1 := (NormedSpace.expSeries_summable' (𝕂 := ℝ) X).hasSum
-    have h1 := congr_fun (@NormedSpace.exp_eq_tsum ℝ (Matrix n n ℝ) _ _ _
-      PseudoMetricSpace.toUniformSpace.toTopologicalSpace _ _) X
-    rw [← h1] at hsum1
-    have hsum2 : @HasSum (Matrix n n ℝ) ℕ Matrix.addCommMonoid instTopologicalSpaceMatrix
-        (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • X ^ k)
-        (@NormedSpace.exp (Matrix n n ℝ) _ PseudoMetricSpace.toUniformSpace.toTopologicalSpace _ X)
-        (SummationFilter.unconditional ℕ) :=
-      hid_cont.continuousAt.tendsto.comp hsum1
-    rw [gl_exp_eq_tsum]
-    exact hsum2.tsum_eq.symm
-  rw [← hexp_eq (A + B), ← hexp_eq A, ← hexp_eq B]
-  exact hnorm
+  ext i j
+  rw [gl_exp_entry_eq_tsum, Matrix.mul_apply]
+  have hterm : ∀ x : n,
+      NormedSpace.exp A i x * NormedSpace.exp B x j =
+        ∑' m : ℕ, ∑ p ∈ Finset.HasAntidiagonal.antidiagonal m,
+          (((p.1.factorial : ℝ)⁻¹) * (A ^ p.1) i x) *
+          (((p.2.factorial : ℝ)⁻¹) * (B ^ p.2) x j) := by
+    intro x
+    rw [gl_exp_entry_eq_tsum, gl_exp_entry_eq_tsum]
+    exact tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm
+      (gl_exp_entry_summable A i x) (gl_exp_entry_summable B x j)
+  simp_rw [hterm]
+  have hsum_x : ∀ x : n, Summable (fun m : ℕ => ∑ p ∈ Finset.HasAntidiagonal.antidiagonal m,
+      (((p.1.factorial : ℝ)⁻¹) * (A ^ p.1) i x) *
+      (((p.2.factorial : ℝ)⁻¹) * (B ^ p.2) x j)) := fun x =>
+    (summable_norm_sum_mul_antidiagonal_of_summable_norm
+      (gl_exp_entry_summable A i x) (gl_exp_entry_summable B x j)).of_norm
+  rw [← Summable.tsum_finsetSum (fun x _ => hsum_x x)]
+  congr 1
+  funext m
+  have hbinom : (A + B) ^ m = ∑ k ∈ Finset.range (m + 1), (m.choose k : ℝ) • (A ^ k * B ^ (m - k)) := by
+    have hc : Commute A B := h
+    rw [hc.add_pow]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    ext a b
+    simp [Matrix.mul_apply, Matrix.natCast_apply, Matrix.smul_apply, smul_eq_mul, mul_comm]
+  rw [hbinom, Matrix.sum_apply, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  rw [Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun a b =>
+    ∑ x : n, (((a.factorial : ℝ)⁻¹) * (A ^ a) i x) * (((b.factorial : ℝ)⁻¹) * (B ^ b) x j))]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  have hkm : k ≤ m := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+  have hchoose : (m.factorial : ℝ)⁻¹ * (m.choose k : ℝ) =
+      ((k.factorial : ℝ)⁻¹) * (((m - k).factorial : ℝ)⁻¹) := by
+    have hnat : (m.choose k : ℝ) * (k.factorial : ℝ) * ((m - k).factorial : ℝ) = (m.factorial : ℝ) := by
+      exact_mod_cast Nat.choose_mul_factorial_mul_factorial hkm
+    have hm0 : (m.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero m)
+    have hk0 : (k.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero k)
+    have hmk0 : ((m - k).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (m - k))
+    field_simp
+    linarith
+  simp only [Matrix.smul_apply, smul_eq_mul, Matrix.mul_apply]
+  rw [← mul_assoc, hchoose, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  ring
 
 lemma gl_exp_skew_orth {n : Type*} [Fintype n] [DecidableEq n]
     (A : Matrix n n ℝ) (hA : A.transpose = -A) :
     (NormedSpace.exp A).transpose * NormedSpace.exp A = 1 := by
-  rw [← Matrix.exp_transpose, hA]
+  rw [gl_exp_transpose, hA]
   have hcomm : (-A) * A = A * (-A) := by simp
   rw [← gl_exp_add_comm (-A) A hcomm, neg_add_cancel, NormedSpace.exp_zero]
 
@@ -253,20 +284,6 @@ noncomputable def gl_expA0 (t : ℝ) : Matrix (Fin 9) (Fin 9) ℝ :=
     | 8 => if j.1 = 7 then Real.sin (2 * t) else if j.1 = 8 then Real.cos (2 * t) else 0
     | _ => 0
 
-def gl_blockMap (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) : Matrix (Fin 9) (Fin 9) ℝ :=
-  Matrix.of fun i j =>
-    match i.1 with
-    | 0 => if j.1 = 0 then x.1 else 0
-    | 1 => if j.1 = 1 then x.2.1 else 0
-    | 2 => if j.1 = 2 then x.2.2.1 else 0
-    | 3 => if j.1 = 3 then x.2.2.2.1.re else if j.1 = 4 then -x.2.2.2.1.im else 0
-    | 4 => if j.1 = 3 then x.2.2.2.1.im else if j.1 = 4 then x.2.2.2.1.re else 0
-    | 5 => if j.1 = 5 then x.2.2.2.2.1.re else if j.1 = 6 then -x.2.2.2.2.1.im else 0
-    | 6 => if j.1 = 5 then x.2.2.2.2.1.im else if j.1 = 6 then x.2.2.2.2.1.re else 0
-    | 7 => if j.1 = 7 then x.2.2.2.2.2.re else if j.1 = 8 then -x.2.2.2.2.2.im else 0
-    | 8 => if j.1 = 7 then x.2.2.2.2.2.im else if j.1 = 8 then x.2.2.2.2.2.re else 0
-    | _ => 0
-
 lemma gl_fin9_elim {P : Fin 9 → Prop}
     (h0 : P ⟨0, by omega⟩) (h1 : P ⟨1, by omega⟩) (h2 : P ⟨2, by omega⟩)
     (h3 : P ⟨3, by omega⟩) (h4 : P ⟨4, by omega⟩) (h5 : P ⟨5, by omega⟩)
@@ -320,30 +337,6 @@ lemma gl_A0_transpose : gl_A0.transpose = -gl_A0 := by
   ext p q
   exact gl_A0_entry_skew p.1 q.1
 
-lemma gl_blockMap_one : gl_blockMap 1 = 1 := by
-  ext i j
-  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-    (simp only [gl_blockMap, Matrix.of_apply, Matrix.one_apply, Fin.ext_iff,
-      Prod.fst_one, Prod.snd_one, Complex.one_re, Complex.one_im, neg_zero];
-     split_ifs <;> first | rfl | omega)
-
-lemma gl_blockMap_add (x y : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
-    gl_blockMap (x + y) = gl_blockMap x + gl_blockMap y := by
-  ext i j
-  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-    (simp only [gl_blockMap, Matrix.of_apply, Matrix.add_apply, Prod.fst_add, Prod.snd_add,
-      Complex.add_re, Complex.add_im];
-     split_ifs <;> ring)
-
-lemma gl_blockMap_smul (c : ℝ) (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
-    gl_blockMap (c • x) = c • gl_blockMap x := by
-  ext i j
-  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-    (simp only [gl_blockMap, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
-      Prod.smul_fst, Prod.smul_snd, Complex.real_smul, Complex.mul_re, Complex.mul_im,
-      Complex.ofReal_re, Complex.ofReal_im];
-     split_ifs <;> ring)
-
 lemma gl_sum_fin9 {α : Type*} [AddCommMonoid α] (f : Fin 9 → α) :
     ∑ k : Fin 9, f k =
       f ⟨0, by omega⟩ + f ⟨1, by omega⟩ + f ⟨2, by omega⟩ +
@@ -351,87 +344,143 @@ lemma gl_sum_fin9 {α : Type*} [AddCommMonoid α] (f : Fin 9 → α) :
       f ⟨6, by omega⟩ + f ⟨7, by omega⟩ + f ⟨8, by omega⟩ := by
   simp [Fin.sum_univ_succ, add_assoc]
 
-lemma gl_blockMap_mul (x y : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
-    gl_blockMap (x * y) = gl_blockMap x * gl_blockMap y := by
-  ext i j
-  simp only [Matrix.mul_apply, gl_sum_fin9]
-  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-    (dsimp only [gl_blockMap, Matrix.of_apply];
-     simp only [Prod.fst_mul, Prod.snd_mul, Complex.mul_re, Complex.mul_im,
-       OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat, Nat.reduceEqDiff, ↓reduceIte,
-       zero_mul, zero_add, add_zero];
-     try (split_ifs <;> first | omega | ring))
+def gl_cosTerm (r : ℝ) (k : ℕ) : ℝ :=
+  if k % 2 = 0 then (-1 : ℝ) ^ (k / 2) * r ^ k else 0
 
-lemma gl_blockMap_pow (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) (k : ℕ) :
-    gl_blockMap (x ^ k) = (gl_blockMap x) ^ k := by
+def gl_sinTerm (r : ℝ) (k : ℕ) : ℝ :=
+  if k % 2 = 1 then (-1 : ℝ) ^ (k / 2) * r ^ k else 0
+
+lemma gl_cosTerm_succ (r : ℝ) (k : ℕ) :
+    gl_cosTerm r (k + 1) = -r * gl_sinTerm r k := by
+  unfold gl_cosTerm gl_sinTerm
+  by_cases h : k % 2 = 0
+  · have h1 : (k + 1) % 2 ≠ 0 := by omega
+    have h2 : k % 2 ≠ 1 := by omega
+    simp [h1, h2]
+  · have h1 : (k + 1) % 2 = 0 := by omega
+    have h2 : k % 2 = 1 := by omega
+    have h3 : (k + 1) / 2 = k / 2 + 1 := by omega
+    simp only [h1, h2, ↓reduceIte, h3, pow_succ]
+    ring
+
+lemma gl_sinTerm_succ (r : ℝ) (k : ℕ) :
+    gl_sinTerm r (k + 1) = r * gl_cosTerm r k := by
+  unfold gl_cosTerm gl_sinTerm
+  by_cases h : k % 2 = 0
+  · have h1 : (k + 1) % 2 = 1 := by omega
+    have h2 : (k + 1) / 2 = k / 2 := by omega
+    simp only [h1, h, ↓reduceIte, h2, pow_succ]
+    ring
+  · have h1 : (k + 1) % 2 ≠ 1 := by omega
+    simp [h1, h]
+
+def gl_powA0 (t : ℝ) (k : ℕ) : Matrix (Fin 9) (Fin 9) ℝ :=
+  Matrix.of fun i j =>
+    match i.1 with
+    | 0 => if j.1 = 0 ∧ k = 0 then 1 else 0
+    | 1 => if j.1 = 1 ∧ k = 0 then 1 else 0
+    | 2 => if j.1 = 2 ∧ k = 0 then 1 else 0
+    | 3 => if j.1 = 3 then gl_cosTerm t k else if j.1 = 4 then -gl_sinTerm t k else 0
+    | 4 => if j.1 = 3 then gl_sinTerm t k else if j.1 = 4 then gl_cosTerm t k else 0
+    | 5 => if j.1 = 5 then gl_cosTerm t k else if j.1 = 6 then -gl_sinTerm t k else 0
+    | 6 => if j.1 = 5 then gl_sinTerm t k else if j.1 = 6 then gl_cosTerm t k else 0
+    | 7 => if j.1 = 7 then gl_cosTerm (2 * t) k else if j.1 = 8 then -gl_sinTerm (2 * t) k else 0
+    | 8 => if j.1 = 7 then gl_sinTerm (2 * t) k else if j.1 = 8 then gl_cosTerm (2 * t) k else 0
+    | _ => 0
+
+lemma gl_powA0_eq (t : ℝ) (k : ℕ) : (t • gl_A0) ^ k = gl_powA0 t k := by
   induction k with
-  | zero => simp [gl_blockMap_one]
-  | succ k ih => rw [pow_succ, pow_succ, gl_blockMap_mul, ih]
-
-lemma gl_blockMap_continuous : Continuous gl_blockMap :=
-  continuous_pi fun i => continuous_pi fun j => by
-    revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-      (simp only [gl_blockMap, Matrix.of_apply]; split_ifs <;> fun_prop)
-
-lemma gl_exp_A0_eq (t : ℝ) : NormedSpace.exp (t • gl_A0) = gl_expA0 t := by
-  let x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ :=
-    (0, 0, 0, (t : ℂ) * Complex.I, (t : ℂ) * Complex.I, ((2 * t : ℝ) : ℂ) * Complex.I)
-  have hx : gl_blockMap x = t • gl_A0 := by
+  | zero =>
     ext i j
     revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-      (dsimp only [gl_blockMap, gl_A0, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul, x];
-       simp only [Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
-         Complex.I_re, Complex.I_im];
-       split_ifs <;> first | omega | ring)
-  have hsum_c : ∀ z : ℂ, HasSum (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • z ^ k) (Complex.exp z) := by
-    intro z
-    have h := (NormedSpace.expSeries_summable' (𝕂 := ℝ) z).hasSum
-    have hts : ∑' k : ℕ, ((k.factorial : ℝ)⁻¹) • z ^ k = Complex.exp z := by
-      have h1 := congr_fun (NormedSpace.exp_eq_tsum ℝ (𝔸 := ℂ)) z
-      rw [← Complex.exp_eq_exp_ℂ] at h1
-      exact h1.symm
-    rwa [hts] at h
-  have hsum_0 : HasSum (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • (0 : ℝ) ^ k) (1 : ℝ) := by
-    have h := (NormedSpace.expSeries_summable' (𝕂 := ℝ) (0 : ℝ)).hasSum
-    have hts : ∑' k : ℕ, ((k.factorial : ℝ)⁻¹) • (0 : ℝ) ^ k = 1 := by
-      have h1 := congr_fun (NormedSpace.exp_eq_tsum ℝ (𝔸 := ℝ)) (0 : ℝ)
-      rw [NormedSpace.exp_zero] at h1
-      exact h1.symm
-    rwa [hts] at h
-  have hsum_x : HasSum (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • x ^ k)
-      (1, 1, 1, Complex.exp ((t : ℂ) * Complex.I),
-        Complex.exp ((t : ℂ) * Complex.I), Complex.exp (((2 * t : ℝ) : ℂ) * Complex.I)) :=
-    HasSum.prodMk hsum_0 (HasSum.prodMk hsum_0 (HasSum.prodMk hsum_0
-      (HasSum.prodMk (hsum_c _) (HasSum.prodMk (hsum_c _) (hsum_c _)))))
-  let f : (ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) →+ Matrix (Fin 9) (Fin 9) ℝ :=
-    { toFun := gl_blockMap
-      map_zero' := by ext i j; revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> (simp only [gl_blockMap, Matrix.of_apply, Matrix.zero_apply, Prod.fst_zero, Prod.snd_zero, Complex.zero_re, Complex.zero_im, neg_zero]; split_ifs <;> rfl)
-      map_add' := gl_blockMap_add }
-  have hmap : HasSum (fun k : ℕ => f (((k.factorial : ℝ)⁻¹) • x ^ k))
-      (f (1, 1, 1, Complex.exp ((t : ℂ) * Complex.I),
-        Complex.exp ((t : ℂ) * Complex.I), Complex.exp (((2 * t : ℝ) : ℂ) * Complex.I))) :=
-    hsum_x.map f gl_blockMap_continuous
-  have hfun : (fun k : ℕ => f (((k.factorial : ℝ)⁻¹) • x ^ k)) =
-      (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • (t • gl_A0) ^ k) := by
-    funext k
-    change gl_blockMap (((k.factorial : ℝ)⁻¹) • x ^ k) = _
-    rw [gl_blockMap_smul, gl_blockMap_pow, hx]
-  rw [hfun] at hmap
-  have hexp : NormedSpace.exp (t • gl_A0) =
-      gl_blockMap (1, 1, 1, Complex.exp ((t : ℂ) * Complex.I),
-        Complex.exp ((t : ℂ) * Complex.I), Complex.exp (((2 * t : ℝ) : ℂ) * Complex.I)) := by
-    rw [gl_exp_eq_tsum]
-    exact hmap.tsum_eq
-  rw [hexp]
-  have hcos2 : Complex.cos (((2 * t : ℝ) : ℂ)) = ((Real.cos (2 * t) : ℝ) : ℂ) :=
-    (Complex.ofReal_cos (2 * t)).symm
-  have hsin2 : Complex.sin (((2 * t : ℝ) : ℂ)) = ((Real.sin (2 * t) : ℝ) : ℂ) :=
-    (Complex.ofReal_sin (2 * t)).symm
-  have hcos1 : Complex.cos (t : ℂ) = ((Real.cos t : ℝ) : ℂ) := (Complex.ofReal_cos t).symm
-  have hsin1 : Complex.sin (t : ℂ) = ((Real.sin t : ℝ) : ℂ) := (Complex.ofReal_sin t).symm
-  rw [Complex.exp_mul_I, Complex.exp_mul_I, hcos1, hsin1, hcos2, hsin2]
+      (simp only [pow_zero, gl_powA0, Matrix.of_apply, Matrix.one_apply, Fin.ext_iff,
+        gl_cosTerm, gl_sinTerm, Nat.zero_mod, Nat.zero_div, mul_one, ↓reduceIte, and_true];
+       split_ifs <;> first | rfl | omega | simp_all)
+  | succ k ih =>
+    rw [pow_succ', ih]
+    ext i j
+    simp only [Matrix.mul_apply, gl_sum_fin9]
+    revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      (dsimp only [gl_powA0, gl_A0, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul];
+       simp only [OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat, Nat.reduceEqDiff, ↓reduceIte,
+         Nat.succ_ne_zero, and_false, mul_zero, zero_mul, zero_add, add_zero];
+       try (split_ifs <;> (try simp only [gl_cosTerm_succ, gl_sinTerm_succ]) <;> ring))
+
+lemma gl_tsum_cos_even (r : ℝ) :
+    ∑' k : ℕ, (k.factorial : ℝ)⁻¹ * gl_cosTerm r k = Real.cos r := by
+  have hinj : Function.Injective (fun n : ℕ => 2 * n) := fun a b h => by dsimp only at h; omega
+  have hzero : ∀ k : ℕ, k ∉ Set.range (fun n : ℕ => 2 * n) →
+      (k.factorial : ℝ)⁻¹ * gl_cosTerm r k = 0 := by
+    intro k hk
+    unfold gl_cosTerm
+    have hne : k % 2 ≠ 0 := by
+      intro h0
+      exact hk ⟨k / 2, by dsimp only; omega⟩
+    simp [hne]
+  have hcomp : HasSum ((fun k : ℕ => (k.factorial : ℝ)⁻¹ * gl_cosTerm r k) ∘ (fun n : ℕ => 2 * n))
+      (Real.cos r) := by
+    refine (Real.hasSum_cos r).congr_fun fun n => ?_
+    simp only [Function.comp_apply, gl_cosTerm]
+    have h1 : (2 * n) % 2 = 0 := by omega
+    have h2 : (2 * n) / 2 = n := by omega
+    simp only [h1, ↓reduceIte, h2, div_eq_inv_mul]
+  exact ((hinj.hasSum_iff hzero).mp hcomp).tsum_eq
+
+lemma gl_tsum_sin_odd (r : ℝ) :
+    ∑' k : ℕ, (k.factorial : ℝ)⁻¹ * gl_sinTerm r k = Real.sin r := by
+  have hinj : Function.Injective (fun n : ℕ => 2 * n + 1) := fun a b h => by dsimp only at h; omega
+  have hzero : ∀ k : ℕ, k ∉ Set.range (fun n : ℕ => 2 * n + 1) →
+      (k.factorial : ℝ)⁻¹ * gl_sinTerm r k = 0 := by
+    intro k hk
+    unfold gl_sinTerm
+    have hne : k % 2 ≠ 1 := by
+      intro h1
+      exact hk ⟨k / 2, by dsimp only; omega⟩
+    simp [hne]
+  have hcomp : HasSum ((fun k : ℕ => (k.factorial : ℝ)⁻¹ * gl_sinTerm r k) ∘ (fun n : ℕ => 2 * n + 1))
+      (Real.sin r) := by
+    refine (Real.hasSum_sin r).congr_fun fun n => ?_
+    simp only [Function.comp_apply, gl_sinTerm]
+    have h1 : (2 * n + 1) % 2 = 1 := by omega
+    have h2 : (2 * n + 1) / 2 = n := by omega
+    simp only [h1, ↓reduceIte, h2, div_eq_inv_mul]
+  exact ((hinj.hasSum_iff hzero).mp hcomp).tsum_eq
+
+lemma gl_exp_A0_eq (t : ℝ) : NormedSpace.exp (t • gl_A0) = gl_expA0 t := by
   ext i j
-  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> simp [gl_blockMap, gl_expA0, -Complex.ofReal_cos, -Complex.ofReal_sin]
+  rw [gl_exp_entry_eq_tsum]
+  simp_rw [gl_powA0_eq]
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj : j.1 = 0 <;> simp [hj]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj : j.1 = 1 <;> simp [hj]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj : j.1 = 2 <;> simp [hj]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj3 : j.1 = 3
+    · simp [hj3, gl_tsum_cos_even]
+    · by_cases hj4 : j.1 = 4 <;> simp [hj3, hj4, tsum_neg, gl_tsum_sin_odd]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj3 : j.1 = 3
+    · simp [hj3, gl_tsum_sin_odd]
+    · by_cases hj4 : j.1 = 4 <;> simp [hj3, hj4, gl_tsum_cos_even]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj5 : j.1 = 5
+    · simp [hj5, gl_tsum_cos_even]
+    · by_cases hj6 : j.1 = 6 <;> simp [hj5, hj6, tsum_neg, gl_tsum_sin_odd]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj5 : j.1 = 5
+    · simp [hj5, gl_tsum_sin_odd]
+    · by_cases hj6 : j.1 = 6 <;> simp [hj5, hj6, gl_tsum_cos_even]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj7 : j.1 = 7
+    · simp [hj7, gl_tsum_cos_even]
+    · by_cases hj8 : j.1 = 8 <;> simp [hj7, hj8, tsum_neg, gl_tsum_sin_odd]
+  · dsimp only [gl_powA0, gl_expA0, Matrix.of_apply]
+    by_cases hj7 : j.1 = 7
+    · simp [hj7, gl_tsum_sin_odd]
+    · by_cases hj8 : j.1 = 8 <;> simp [hj7, hj8, gl_tsum_cos_even]
 
 -- Part 4: Rational orthonormal frame u0, u1, u2 in Q^9
 
