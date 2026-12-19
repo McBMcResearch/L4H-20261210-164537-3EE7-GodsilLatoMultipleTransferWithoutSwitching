@@ -267,31 +267,100 @@ def gl_blockMap (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) : Matrix (Fin 9) (F
     | 8 => if j.1 = 7 then x.2.2.2.2.2.im else if j.1 = 8 then x.2.2.2.2.2.re else 0
     | _ => 0
 
+lemma gl_fin9_elim {P : Fin 9 → Prop}
+    (h0 : P ⟨0, by omega⟩) (h1 : P ⟨1, by omega⟩) (h2 : P ⟨2, by omega⟩)
+    (h3 : P ⟨3, by omega⟩) (h4 : P ⟨4, by omega⟩) (h5 : P ⟨5, by omega⟩)
+    (h6 : P ⟨6, by omega⟩) (h7 : P ⟨7, by omega⟩) (h8 : P ⟨8, by omega⟩) :
+    ∀ i : Fin 9, P i := by
+  rintro ⟨i, hi⟩
+  rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | _
+  · exact h0
+  · exact h1
+  · exact h2
+  · exact h3
+  · exact h4
+  · exact h5
+  · exact h6
+  · exact h7
+  · exact h8
+  · omega
+
+lemma gl_fin3_elim {P : Fin 3 → Prop}
+    (h0 : P ⟨0, by omega⟩) (h1 : P ⟨1, by omega⟩) (h2 : P ⟨2, by omega⟩) :
+    ∀ i : Fin 3, P i := by
+  rintro ⟨i, hi⟩
+  rcases i with _ | _ | _ | _
+  · exact h0
+  · exact h1
+  · exact h2
+  · omega
+
+lemma gl_A0_entry_skew {R : Type*} [Ring R] (a b : ℕ) :
+    (match b with
+      | 3 => if a = 4 then (-1 : R) else 0
+      | 4 => if a = 3 then 1 else 0
+      | 5 => if a = 6 then -1 else 0
+      | 6 => if a = 5 then 1 else 0
+      | 7 => if a = 8 then -2 else 0
+      | 8 => if a = 7 then 2 else 0
+      | _ => 0) =
+    -(match a with
+      | 3 => if b = 4 then (-1 : R) else 0
+      | 4 => if b = 3 then 1 else 0
+      | 5 => if b = 6 then -1 else 0
+      | 6 => if b = 5 then 1 else 0
+      | 7 => if b = 8 then -2 else 0
+      | 8 => if b = 7 then 2 else 0
+      | _ => 0) := by
+  rcases a with _ | _ | _ | _ | _ | _ | _ | _ | _ | a <;>
+    rcases b with _ | _ | _ | _ | _ | _ | _ | _ | _ | b <;>
+    first | exact neg_zero.symm | exact (neg_neg _).symm | rfl
+
+lemma gl_A0_transpose : gl_A0.transpose = -gl_A0 := by
+  ext p q
+  exact gl_A0_entry_skew p.1 q.1
+
 lemma gl_blockMap_one : gl_blockMap 1 = 1 := by
   ext i j
-  fin_cases i <;> fin_cases j <;> simp [gl_blockMap]
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+    (simp only [gl_blockMap, Matrix.of_apply, Matrix.one_apply, Fin.ext_iff,
+      Prod.fst_one, Prod.snd_one, Complex.one_re, Complex.one_im, neg_zero];
+     split_ifs <;> first | rfl | omega)
 
 lemma gl_blockMap_add (x y : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
     gl_blockMap (x + y) = gl_blockMap x + gl_blockMap y := by
   ext i j
-  fin_cases i <;> simp [gl_blockMap] <;> split_ifs <;> ring
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+    (simp only [gl_blockMap, Matrix.of_apply, Matrix.add_apply, Prod.fst_add, Prod.snd_add,
+      Complex.add_re, Complex.add_im];
+     split_ifs <;> ring)
 
 lemma gl_blockMap_smul (c : ℝ) (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
     gl_blockMap (c • x) = c • gl_blockMap x := by
   ext i j
-  fin_cases i <;> simp [gl_blockMap]
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+    (simp only [gl_blockMap, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
+      Prod.smul_fst, Prod.smul_snd, Complex.real_smul, Complex.mul_re, Complex.mul_im,
+      Complex.ofReal_re, Complex.ofReal_im];
+     split_ifs <;> ring)
 
 lemma gl_sum_fin9 {α : Type*} [AddCommMonoid α] (f : Fin 9 → α) :
-    ∑ k : Fin 9, f k = f 0 + f 1 + f 2 + f 3 + f 4 + f 5 + f 6 + f 7 + f 8 := by
+    ∑ k : Fin 9, f k =
+      f ⟨0, by omega⟩ + f ⟨1, by omega⟩ + f ⟨2, by omega⟩ +
+      f ⟨3, by omega⟩ + f ⟨4, by omega⟩ + f ⟨5, by omega⟩ +
+      f ⟨6, by omega⟩ + f ⟨7, by omega⟩ + f ⟨8, by omega⟩ := by
   simp [Fin.sum_univ_succ, add_assoc]
 
 lemma gl_blockMap_mul (x y : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) :
     gl_blockMap (x * y) = gl_blockMap x * gl_blockMap y := by
   ext i j
   simp only [Matrix.mul_apply, gl_sum_fin9]
-  fin_cases i <;>
-    simp [gl_blockMap, Complex.mul_re, Complex.mul_im] <;>
-    try (split_ifs <;> ring)
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+    (dsimp only [gl_blockMap, Matrix.of_apply];
+     simp only [Prod.fst_mul, Prod.snd_mul, Complex.mul_re, Complex.mul_im,
+       OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat, Nat.reduceEqDiff, ↓reduceIte,
+       zero_mul, zero_add, add_zero];
+     try (split_ifs <;> first | omega | ring))
 
 lemma gl_blockMap_pow (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) (k : ℕ) :
     gl_blockMap (x ^ k) = (gl_blockMap x) ^ k := by
@@ -301,14 +370,19 @@ lemma gl_blockMap_pow (x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) (k : ℕ) :
 
 lemma gl_blockMap_continuous : Continuous gl_blockMap :=
   continuous_pi fun i => continuous_pi fun j => by
-    fin_cases i <;> simp only [gl_blockMap, Matrix.of_apply] <;> split_ifs <;> fun_prop
+    revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      (simp only [gl_blockMap, Matrix.of_apply]; split_ifs <;> fun_prop)
 
 lemma gl_exp_A0_eq (t : ℝ) : NormedSpace.exp (t • gl_A0) = gl_expA0 t := by
   let x : ℝ × ℝ × ℝ × ℂ × ℂ × ℂ :=
     (0, 0, 0, (t : ℂ) * Complex.I, (t : ℂ) * Complex.I, ((2 * t : ℝ) : ℂ) * Complex.I)
   have hx : gl_blockMap x = t • gl_A0 := by
     ext i j
-    fin_cases i <;> fin_cases j <;> simp [gl_blockMap, gl_A0, x] <;> ring
+    revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      (dsimp only [gl_blockMap, gl_A0, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul, x];
+       simp only [Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
+         Complex.I_re, Complex.I_im];
+       split_ifs <;> first | omega | ring)
   have hsum_c : ∀ z : ℂ, HasSum (fun k : ℕ => ((k.factorial : ℝ)⁻¹) • z ^ k) (Complex.exp z) := by
     intro z
     have h := (NormedSpace.expSeries_summable' (𝕂 := ℝ) z).hasSum
@@ -331,7 +405,7 @@ lemma gl_exp_A0_eq (t : ℝ) : NormedSpace.exp (t • gl_A0) = gl_expA0 t := by
       (HasSum.prodMk (hsum_c _) (HasSum.prodMk (hsum_c _) (hsum_c _)))))
   let f : (ℝ × ℝ × ℝ × ℂ × ℂ × ℂ) →+ Matrix (Fin 9) (Fin 9) ℝ :=
     { toFun := gl_blockMap
-      map_zero' := by ext i j; fin_cases i <;> simp [gl_blockMap]
+      map_zero' := by ext i j; revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> (simp only [gl_blockMap, Matrix.of_apply, Matrix.zero_apply, Prod.fst_zero, Prod.snd_zero, Complex.zero_re, Complex.zero_im, neg_zero]; split_ifs <;> rfl)
       map_add' := gl_blockMap_add }
   have hmap : HasSum (fun k : ℕ => f (((k.factorial : ℝ)⁻¹) • x ^ k))
       (f (1, 1, 1, Complex.exp ((t : ℂ) * Complex.I),
@@ -357,7 +431,7 @@ lemma gl_exp_A0_eq (t : ℝ) : NormedSpace.exp (t • gl_A0) = gl_expA0 t := by
   have hsin1 : Complex.sin (t : ℂ) = ((Real.sin t : ℝ) : ℂ) := (Complex.ofReal_sin t).symm
   rw [Complex.exp_mul_I, Complex.exp_mul_I, hcos1, hsin1, hcos2, hsin2]
   ext i j
-  fin_cases i <;> simp [gl_blockMap, gl_expA0, -Complex.ofReal_cos, -Complex.ofReal_sin]
+  revert i; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> simp [gl_blockMap, gl_expA0, -Complex.ofReal_cos, -Complex.ofReal_sin]
 
 -- Part 4: Rational orthonormal frame u0, u1, u2 in Q^9
 
@@ -377,9 +451,29 @@ def gl_uQ : Fin 3 → Fin 9 → ℚ
 
 lemma gl_uQ_orthonormal (i j : Fin 3) :
     dotProduct (gl_uQ i) (gl_uQ j) = if i = j then 1 else 0 := by
-  fin_cases i <;> fin_cases j <;>
-    simp [gl_uQ, gl_u0Q, gl_u1Q, gl_u2Q, dotProduct, Fin.sum_univ_succ] <;>
-    norm_num
+  revert i j; refine gl_fin3_elim ?_ ?_ ?_ <;> (refine gl_fin3_elim ?_ ?_ ?_ <;>
+    (simp only [dotProduct, gl_sum_fin9, gl_uQ, gl_u0Q, gl_u1Q, gl_u2Q];
+     norm_num))
+
+lemma gl_expA0_mulVec (t : ℝ) (v : Fin 9 → ℝ) (k : Fin 9) :
+    (gl_expA0 t).mulVec v k =
+      match k.1 with
+      | 0 => v ⟨0, by omega⟩
+      | 1 => v ⟨1, by omega⟩
+      | 2 => v ⟨2, by omega⟩
+      | 3 => Real.cos t * v ⟨3, by omega⟩ - Real.sin t * v ⟨4, by omega⟩
+      | 4 => Real.sin t * v ⟨3, by omega⟩ + Real.cos t * v ⟨4, by omega⟩
+      | 5 => Real.cos t * v ⟨5, by omega⟩ - Real.sin t * v ⟨6, by omega⟩
+      | 6 => Real.sin t * v ⟨5, by omega⟩ + Real.cos t * v ⟨6, by omega⟩
+      | 7 => Real.cos (2 * t) * v ⟨7, by omega⟩ - Real.sin (2 * t) * v ⟨8, by omega⟩
+      | 8 => Real.sin (2 * t) * v ⟨7, by omega⟩ + Real.cos (2 * t) * v ⟨8, by omega⟩
+      | _ => 0 := by
+  simp only [Matrix.mulVec, dotProduct, gl_sum_fin9]
+  revert k; refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+    (dsimp only [gl_expA0, Matrix.of_apply];
+     simp only [OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat, Nat.reduceEqDiff, ↓reduceIte,
+       zero_mul, one_mul, zero_add, add_zero];
+     try ring)
 
 lemma gl_uQ_eq_expA0 (j : Fin 3) :
     (fun k => (gl_uQ j k : ℝ)) = (gl_expA0 ((j.1 : ℝ) * gl_alpha)).mulVec (fun k => (gl_u0Q k : ℝ)) := by
@@ -393,17 +487,14 @@ lemma gl_uQ_eq_expA0 (j : Fin 3) :
     rw [Real.cos_two_mul, hc2]; norm_num
   have hs4 : Real.sin (2 * (2 * gl_alpha)) = 336 / 625 := by
     rw [Real.sin_two_mul, hs2, hc2]; norm_num
-  fin_cases j
-  · ext k
-    fin_cases k <;> simp [gl_uQ, gl_u0Q, gl_expA0, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
-  · ext k
-    fin_cases k <;>
-      simp [gl_uQ, gl_u1Q, gl_u0Q, gl_expA0, Matrix.mulVec, dotProduct,
-        Fin.sum_univ_succ, hc1, hs1, hc2, hs2] <;> norm_num
-  · ext k
-    fin_cases k <;>
-      simp [gl_uQ, gl_u2Q, gl_u0Q, gl_expA0, Matrix.mulVec, dotProduct,
-        Fin.sum_univ_succ, hc2, hs2, hc4, hs4] <;> norm_num
+  ext k
+  rw [gl_expA0_mulVec]
+  revert j k; refine gl_fin3_elim ?_ ?_ ?_ <;>
+    (refine gl_fin9_elim ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+      (dsimp only [gl_uQ, gl_u0Q, gl_u1Q, gl_u2Q];
+       simp only [Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat, zero_mul, one_mul, mul_zero,
+         Real.cos_zero, Real.sin_zero, hc1, hs1, hc2, hs2, hc4, hs4];
+       try norm_num))
 
 -- Return amplitude F(t) = <u0, exp(t A0) u0>
 noncomputable def gl_F (t : ℝ) : ℝ :=
@@ -412,7 +503,8 @@ noncomputable def gl_F (t : ℝ) : ℝ :=
 lemma gl_dot_u0_expA0 (t : ℝ) :
     dotProduct (fun k => (gl_u0Q k : ℝ))
       ((gl_expA0 t).mulVec (fun k => (gl_u0Q k : ℝ))) = gl_F t := by
-  simp [gl_u0Q, gl_expA0, gl_F, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
+  simp only [dotProduct, gl_sum_fin9, gl_expA0_mulVec, gl_F, gl_u0Q]
+  norm_num
   ring
 
 lemma gl_F_sq_eq_one_imp_sin_zero (t : ℝ) (h : (gl_F t) ^ 2 = 1) :
@@ -691,7 +783,8 @@ lemma gl_D_dvd (i j : Fin 9) : (gl_BQ i j).den ∣ gl_D := (Classical.choose_spe
 
 lemma gl_BQ_skew : gl_BQ.transpose = -gl_BQ := by
   have hA0 : gl_A0Q.transpose = -gl_A0Q := by
-    ext i j; fin_cases i <;> fin_cases j <;> decide
+    ext i j
+    exact gl_A0_entry_skew i.1 j.1
   unfold gl_BQ
   rw [Matrix.transpose_mul, Matrix.transpose_mul, Matrix.transpose_transpose, hA0]
   simp [Matrix.mul_assoc]
@@ -731,35 +824,47 @@ lemma gl_BZ_skew : (∀ i, gl_BZ i i = 0) ∧ (∀ i j, gl_BZ j i = -gl_BZ i j) 
 
 noncomputable def gl_BR : Matrix (Fin 9) (Fin 9) ℝ := gl_BZ.map Int.cast
 
+lemma gl_map_mul {n : Type*} [Fintype n] (A B : Matrix n n ℚ) :
+    (A * B).map (Rat.cast (K := ℝ)) = A.map Rat.cast * B.map Rat.cast := by
+  ext i j; simp [Matrix.mul_apply]
+
+lemma gl_A0Q_map_cast : gl_A0Q.map (Rat.cast (K := ℝ)) = gl_A0 := by
+  ext ⟨p, hp⟩ ⟨q, hq⟩
+  simp only [Matrix.map_apply, gl_A0Q, gl_A0, Matrix.of_apply]
+  rcases p with _ | _ | _ | _ | _ | _ | _ | _ | _ | p
+  · exact Rat.cast_zero
+  · exact Rat.cast_zero
+  · exact Rat.cast_zero
+  · by_cases h : q = 4 <;> simp [h]
+  · by_cases h : q = 3 <;> simp [h]
+  · by_cases h : q = 6 <;> simp [h]
+  · by_cases h : q = 5 <;> simp [h]
+  · by_cases h : q = 8 <;> simp [h]
+  · by_cases h : q = 7 <;> simp [h]
+  · exact Rat.cast_zero
+
 lemma gl_exp_BR_entry (t : ℝ) (h j : Fin 3) :
     NormedSpace.exp (t • gl_BR) ⟨h.1, by omega⟩ ⟨j.1, by omega⟩ =
       gl_F ((gl_D : ℝ) * t - ((h.1 : ℝ) - (j.1 : ℝ)) * gl_alpha) := by
   let RR : Matrix (Fin 9) (Fin 9) ℝ := gl_RQ.map Rat.cast
   have hRR1 : RR * RR.transpose = 1 := by
-    have h1 := gl_RQ_orth.1
-    ext a b
-    have := congr_arg (Rat.cast (K := ℝ)) (congr_fun (congr_fun h1 a) b)
-    simpa [RR, Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply, apply_ite] using this
+    have h1 : (gl_RQ * gl_RQ.transpose).map (Rat.cast (K := ℝ)) = (1 : Matrix (Fin 9) (Fin 9) ℚ).map Rat.cast :=
+      congr_arg (Matrix.map · Rat.cast) gl_RQ_orth.1
+    rw [gl_map_mul, Matrix.transpose_map] at h1
+    simpa [RR] using h1
   have hRR2 : RR.transpose * RR = 1 := by
-    have h2 := gl_RQ_orth.2
-    ext a b
-    have := congr_arg (Rat.cast (K := ℝ)) (congr_fun (congr_fun h2 a) b)
-    simpa [RR, Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply, apply_ite] using this
+    have h2 : (gl_RQ.transpose * gl_RQ).map (Rat.cast (K := ℝ)) = (1 : Matrix (Fin 9) (Fin 9) ℚ).map Rat.cast :=
+      congr_arg (Matrix.map · Rat.cast) gl_RQ_orth.2
+    rw [gl_map_mul, Matrix.transpose_map] at h2
+    simpa [RR] using h2
+  have hBQcast : gl_BQ.map (Rat.cast (K := ℝ)) = RR * gl_A0 * RR.transpose := by
+    change (gl_RQ * gl_A0Q * gl_RQ.transpose).map (Rat.cast (K := ℝ)) = RR * gl_A0 * RR.transpose
+    rw [gl_map_mul, gl_map_mul, Matrix.transpose_map, gl_A0Q_map_cast]
   have hBR_eq : gl_BR = (gl_D : ℝ) • (RR * gl_A0 * RR.transpose) := by
+    rw [← hBQcast]
     ext a b
-    have hq := gl_BZ_cast a b
-    have hr := congr_arg (Rat.cast (K := ℝ)) hq
-    have hA0cast : gl_A0Q.map (Rat.cast (K := ℝ)) = gl_A0 := by
-      ext p q; fin_cases p <;> simp [gl_A0Q, gl_A0] <;> split_ifs <;> simp
-    have hBQcast : (gl_BQ.map (Rat.cast (K := ℝ))) = RR * gl_A0 * RR.transpose := by
-      unfold gl_BQ
-      rw [← hA0cast]
-      ext p q
-      simp [RR, Matrix.mul_apply, Matrix.transpose_apply, Finset.sum_mul]
-    have hBRab : gl_BR a b = (gl_D : ℝ) * (gl_BQ.map (Rat.cast (K := ℝ))) a b := by
-      simpa [gl_BR] using hr
-    rw [hBRab, hBQcast]
-    simp
+    have hr := congr_arg (Rat.cast (K := ℝ)) (gl_BZ_cast a b)
+    simpa [gl_BR] using hr
   have hinter : (t • gl_BR) * RR = RR * (((gl_D : ℝ) * t) • gl_A0) := by
     rw [hBR_eq, Matrix.smul_mul, Matrix.smul_mul, Matrix.mul_assoc, Matrix.mul_assoc,
       hRR2, Matrix.mul_one, smul_smul, mul_comm t (gl_D : ℝ), Matrix.mul_smul]
@@ -797,8 +902,7 @@ lemma gl_exp_BR_entry (t : ℝ) (h j : Fin 3) :
   have hprod : (gl_expA0 ((h.1 : ℝ) * gl_alpha)).transpose *
       gl_expA0 ((gl_D : ℝ) * t) * gl_expA0 ((j.1 : ℝ) * gl_alpha) =
       gl_expA0 ((gl_D : ℝ) * t - ((h.1 : ℝ) - (j.1 : ℝ)) * gl_alpha) := by
-    have htA0 : gl_A0.transpose = -gl_A0 := by
-      ext p q; fin_cases p <;> fin_cases q <;> simp [gl_A0]
+    have htA0 : gl_A0.transpose = -gl_A0 := gl_A0_transpose
     rw [← gl_exp_A0_eq, ← gl_exp_A0_eq, ← gl_exp_A0_eq, ← gl_exp_A0_eq,
       ← Matrix.exp_transpose, Matrix.transpose_smul, htA0, smul_neg, ← neg_smul]
     have hcomm1 : (-((h.1 : ℝ) * gl_alpha) • gl_A0) * (((gl_D : ℝ) * t) • gl_A0) =
@@ -1022,7 +1126,9 @@ lemma gl_bireg_col_card {mU mV dUV dVU : ℕ} (hd : dUV ≤ mV) (hmV : 0 < mV)
     (Finset.univ.filter (fun i : Fin mU => gl_bireg mU mV dUV i k)).card = dVU := by
   by_cases hd0 : dUV = 0
   · subst hd0
-    have hVU0 : dVU = 0 := by nlinarith
+    have hVU0 : dVU = 0 := by
+      have h0 : mV * dVU = 0 := by rw [← hbal, mul_zero]
+      exact (Nat.mul_eq_zero.mp h0).resolve_left (Nat.ne_of_gt hmV)
     subst hVU0
     simp [gl_bireg]
   · have hdpos : 0 < dUV := Nat.pos_of_ne_zero hd0
@@ -1030,13 +1136,20 @@ lemma gl_bireg_col_card {mU mV dUV dVU : ℕ} (hd : dUV ≤ mV) (hmV : 0 < mV)
       ⟨(q.1 * mV + k.1) / dUV, by
         rw [Nat.div_lt_iff_lt_mul hdpos, hbal]
         have hq : q.1 + 1 ≤ dVU := q.2
-        nlinarith [k.2]⟩
+        calc q.1 * mV + k.1 < q.1 * mV + mV := Nat.add_lt_add_left k.2 _
+          _ = (q.1 + 1) * mV := by ring
+          _ ≤ dVU * mV := Nat.mul_le_mul_right mV hq
+          _ = mV * dVU := mul_comm _ _⟩
     have hinj : Function.Injective g := by
       intro q1 q2 heq
       have hdiv : (q1.1 * mV + k.1) / dUV = (q2.1 * mV + k.1) / dUV := congr_arg Fin.val heq
       have hlt : ∀ a b, a < b → (a * mV + k.1) / dUV < (b * mV + k.1) / dUV := by
         intro a b hab
-        have hdiff : (a * mV + k.1) + dUV ≤ b * mV + k.1 := by nlinarith
+        have hdiff : (a * mV + k.1) + dUV ≤ b * mV + k.1 := by
+          have hab1 : a + 1 ≤ b := hab
+          calc a * mV + k.1 + dUV ≤ a * mV + k.1 + mV := Nat.add_le_add_left hd _
+            _ = (a + 1) * mV + k.1 := by ring
+            _ ≤ b * mV + k.1 := Nat.add_le_add_right (Nat.mul_le_mul_right mV hab1) _
         have := Nat.div_le_div_right (c := dUV) hdiff
         rw [Nat.add_div_right _ hdpos] at this
         omega
@@ -1054,8 +1167,10 @@ lemma gl_bireg_col_card {mU mV dUV dVU : ℕ} (hd : dUV ≤ mV) (hmV : 0 < mV)
       · rintro ⟨j, hj⟩
         have hlt : i.1 * dUV + j.1 < mV * dVU := by
           rw [← hbal]
-          have : i.1 + 1 ≤ mU := i.2
-          nlinarith [j.2]
+          have hi1 : i.1 + 1 ≤ mU := i.2
+          calc i.1 * dUV + j.1 < i.1 * dUV + dUV := Nat.add_lt_add_left j.2 _
+            _ = (i.1 + 1) * dUV := by ring
+            _ ≤ mU * dUV := Nat.mul_le_mul_right dUV hi1
         let q : ℕ := (i.1 * dUV + j.1) / mV
         have hq_lt : q < dVU := by
           rw [Nat.div_lt_iff_lt_mul hmV]; linarith
